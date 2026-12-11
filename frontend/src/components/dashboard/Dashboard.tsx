@@ -1,4 +1,5 @@
 
+import { useEffect, useMemo, useState } from "react";
 import {
   Activity,
   Clock3,
@@ -6,13 +7,22 @@ import {
   Play,
   Smile,
   MoreVertical,
-  Mic,
 } from "lucide-react";
 
+import { useAudioRecorder } from "../../hooks/useAudioRecorder";
+import { useAudioVisualizer } from "../../hooks/useAudioVisualizer";
+import { formatDuration } from "../../services/audio/audioUtils";
+import type { VoiceStatus } from "../../types";
+
+import MicrophoneButton from "../voice/MicrophoneButton";
+import VoiceStatusIndicator from "../voice/VoiceStatusIndicator";
+import VoiceVisualizer from "../voice/VoiceVisualizer";
+import AudioPlayback from "../voice/AudioPlayback";
+
 const sessions = [
-  { id: 1, title: "Morning conversation", duration: "01:32", date: "Today, 10:30 AM", color: "purple" },
-  { id: 2, title: "Learning session", duration: "02:08", date: "Yesterday, 09:15 AM", color: "blue" },
-  { id: 3, title: "Quick question", duration: "00:45", date: "Dec 9, 04:42 PM", color: "teal" },
+  { id: 1, title: "Morning conversation", duration: "01:32", date: "Today, 10:30 AM" },
+  { id: 2, title: "Learning session", duration: "02:08", date: "Yesterday, 09:15 AM" },
+  { id: 3, title: "Quick question", duration: "00:45", date: "Dec 9, 04:42 PM" },
 ];
 
 const stats = [
@@ -22,6 +32,45 @@ const stats = [
 ];
 
 export default function Dashboard() {
+  const recorder = useAudioRecorder();
+
+  const [playing, setPlaying] = useState(false);
+  const [playbackUrl, setPlaybackUrl] = useState<string | null>(null);
+
+  const status: VoiceStatus = useMemo(() => {
+    if (recorder.status === "recording") return "listening";
+    if (recorder.status === "stopped") return "processing";
+    return "idle";
+  }, [recorder.status]);
+
+  const levels = useAudioVisualizer(null);
+
+  useEffect(() => {
+    if (!recorder.audioBlob) {
+      setPlaybackUrl(null);
+      return;
+    }
+
+    const url = URL.createObjectURL(recorder.audioBlob);
+    setPlaybackUrl(url);
+
+    return () => URL.revokeObjectURL(url);
+  }, [recorder.audioBlob]);
+
+  const handleMicrophoneClick = async () => {
+    if (recorder.status === "recording") {
+      recorder.stopRecording();
+    } else {
+      setPlaying(false);
+      await recorder.startRecording();
+    }
+  };
+
+  const handleDiscard = () => {
+    recorder.resetRecording();
+    setPlaying(false);
+  };
+
   return (
     <div className="mx-auto max-w-[1500px]">
       <div className="mb-8">
@@ -40,43 +89,28 @@ export default function Dashboard() {
               <h3 className="font-semibold text-[#25233a]">
                 Live Voice Output
               </h3>
-              <span className="flex items-center gap-2 rounded-full bg-[#effaf7] px-3 py-1.5 text-xs font-medium text-[#299e8a]">
-                <span className="h-2 w-2 rounded-full bg-[#39b9a5]" />
-                Ready
-              </span>
+              <VoiceStatusIndicator status={status} />
             </div>
 
             <div className="relative flex h-64 items-center justify-center overflow-hidden px-8">
               <div className="absolute inset-x-8 top-1/2 h-px bg-[#eeebf5]" />
 
-              <div className="flex items-center justify-center gap-1.5">
-                {Array.from({ length: 39 }).map((_, index) => {
-                  const height =
-                    12 + Math.abs(Math.sin(index * 0.65)) * 72;
-
-                  return (
-                    <span
-                      key={index}
-                      className="w-1.5 rounded-full bg-gradient-to-b from-[#9a83f4] to-[#6d50df]"
-                      style={{ height: `${height}px` }}
-                    />
-                  );
-                })}
+              <div className="absolute inset-0 flex items-center justify-center">
+                <VoiceVisualizer
+                  levels={levels}
+                  active={recorder.status === "recording"}
+                />
               </div>
 
-              <button
-                aria-label="Microphone - voice interaction will be enabled in a later milestone"
-                disabled
-                className="absolute z-10 flex h-24 w-24 cursor-not-allowed items-center justify-center rounded-full border-[10px] border-[#f0ecff] bg-[#7655e8] text-white shadow-xl"
-              >
-                <Mic size={34} />
-              </button>
+              <MicrophoneButton
+                status={status}
+                onClick={handleMicrophoneClick}
+              />
             </div>
 
             <div className="grid grid-cols-3 border-t border-[#f0edf5] px-5 py-5">
               {stats.map((stat) => {
                 const Icon = stat.icon;
-
                 const iconStyle = {
                   purple: "bg-[#f0ecff] text-[#7655e8]",
                   teal: "bg-[#e8f8f4] text-[#39a994]",
@@ -105,6 +139,29 @@ export default function Dashboard() {
             </div>
           </section>
 
+          {recorder.status === "recording" && (
+            <div className="rounded-2xl border border-red-100 bg-red-50 p-4 text-sm text-red-600">
+              Recording in progress — {formatDuration(recorder.durationMs)}
+            </div>
+          )}
+
+          {recorder.error && (
+            <div
+              role="alert"
+              className="rounded-2xl border border-red-100 bg-red-50 p-4 text-sm text-red-700"
+            >
+              {recorder.error}
+            </div>
+          )}
+
+          {recorder.audioBlob && (
+            <AudioPlayback
+              audioBlob={recorder.audioBlob}
+              durationMs={recorder.durationMs}
+              onDiscard={handleDiscard}
+            />
+          )}
+
           <section className="rounded-3xl border border-[#eeebf5] bg-white p-6 shadow-sm">
             <div className="mb-5 flex items-center justify-between">
               <h3 className="font-semibold text-[#25233a]">
@@ -117,17 +174,13 @@ export default function Dashboard() {
 
             <div className="divide-y divide-[#f0edf5]">
               {sessions.map((session) => (
-                <div
-                  key={session.id}
-                  className="flex items-center gap-4 py-4"
-                >
+                <div key={session.id} className="flex items-center gap-4 py-4">
                   <button
                     aria-label={`Play ${session.title}`}
                     className="rounded-full bg-[#f0ecff] p-3 text-[#7655e8]"
                   >
                     <Play size={16} fill="currentColor" />
                   </button>
-
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-medium text-[#39364d]">
                       {session.title}
@@ -136,15 +189,10 @@ export default function Dashboard() {
                       {session.date}
                     </p>
                   </div>
-
                   <span className="hidden text-sm text-[#89869b] sm:block">
                     {session.duration}
                   </span>
-
-                  <button
-                    aria-label="More session options"
-                    className="rounded-lg p-2 text-[#89869b] hover:bg-[#f8f7fc]"
-                  >
+                  <button aria-label="More session options" className="rounded-lg p-2 text-[#89869b]">
                     <MoreVertical size={18} />
                   </button>
                 </div>
@@ -155,10 +203,7 @@ export default function Dashboard() {
 
         <div className="space-y-6">
           <section className="rounded-3xl border border-[#eeebf5] bg-white p-6 shadow-sm">
-            <h3 className="mb-5 font-semibold text-[#25233a]">
-              Language
-            </h3>
-
+            <h3 className="mb-5 font-semibold text-[#25233a]">Language</h3>
             <div className="grid grid-cols-2 gap-3">
               {[
                 ["🇺🇸", "English"],
@@ -177,14 +222,12 @@ export default function Dashboard() {
                 >
                   <span className="text-xl">{flag}</span>
                   <span>{language}</span>
-                  {index === 0 && (
-                    <span className="ml-auto text-xs">✓</span>
-                  )}
+                  {index === 0 && <span className="ml-auto">✓</span>}
                 </button>
               ))}
             </div>
             <p className="mt-3 text-xs text-[#9894a7]">
-              Language selection will be enabled in a later phase.
+              Additional languages will be configured when speech providers are integrated.
             </p>
           </section>
 
@@ -195,28 +238,12 @@ export default function Dashboard() {
               </h3>
               <Activity size={18} className="text-[#39b9a5]" />
             </div>
-
             <div className="space-y-4">
-              <div className="flex gap-3">
-                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#7655e8] text-white">
-                  <Activity size={17} />
-                </div>
-                <div className="rounded-2xl rounded-tl-sm bg-[#f0ecff] p-4 text-sm leading-6 text-[#39364d]">
-                  Hello! How can I help you today?
-                </div>
+              <div className="rounded-2xl bg-[#f0ecff] p-4 text-sm leading-6 text-[#39364d]">
+                Hello! How can I help you today?
               </div>
-
-              <div className="ml-8 rounded-2xl rounded-tr-sm bg-[#e8f8f4] p-4 text-sm leading-6 text-[#286e64]">
+              <div className="ml-8 rounded-2xl bg-[#e8f8f4] p-4 text-sm leading-6 text-[#286e64]">
                 Can you help me plan a trip?
-              </div>
-
-              <div className="flex gap-3">
-                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#7655e8] text-white">
-                  <Activity size={17} />
-                </div>
-                <div className="rounded-2xl rounded-tl-sm bg-[#f0ecff] p-4 text-sm leading-6 text-[#39364d]">
-                  Absolutely! Let's plan something memorable.
-                </div>
               </div>
             </div>
           </section>

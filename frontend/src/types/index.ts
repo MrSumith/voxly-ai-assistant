@@ -5,6 +5,11 @@ export type VoiceStatus =
   | "processing"
   | "speaking";
 
+export type RecordingStatus =
+  | "inactive"
+  | "recording"
+  | "stopped";
+
 export type MessageRole = "user" | "assistant";
 
 export interface Message {
@@ -23,4 +28,18 @@ export interface Conversation {
 
 export interface AssistantSettings {
   voiceOutputEnabled: boolean;
+}
+
+export interface RecordingResult {
+  blob: Blob;
+  mimeType: string;
+  durationMs: number;
+  sizeBytes: number;
+}
+
+export interface AudioRecorderState {
+  status: RecordingStatus;
+  durationMs: number;
+  audioBlob: Blob | null;
+  error: string | null;
 }

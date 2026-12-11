@@ -1,31 +1,42 @@
 
 import { useCallback, useState } from "react";
 import type { VoiceStatus } from "../types";
+import { useAudioRecorder } from "./useAudioRecorder";
 
 export function useVoiceAssistant() {
+  const recorder = useAudioRecorder();
+
   const [status, setStatus] = useState<VoiceStatus>("idle");
 
-  const startListening = useCallback(() => {
-    setStatus("listening");
-  }, []);
+  const startListening = useCallback(async () => {
+    await recorder.startRecording();
 
-  const startProcessing = useCallback(() => {
+    // The recorder updates its own state asynchronously.
+    // The caller can check recorder.error after this operation.
+  }, [recorder.startRecording]);
+
+  const stopListening = useCallback(() => {
+    recorder.stopRecording();
     setStatus("processing");
-  }, []);
+  }, [recorder.stopRecording]);
 
-  const startSpeaking = useCallback(() => {
-    setStatus("speaking");
-  }, []);
-
-  const stop = useCallback(() => {
+  const reset = useCallback(() => {
+    recorder.resetRecording();
     setStatus("idle");
-  }, []);
+  }, [recorder.resetRecording]);
+
+  const cancel = useCallback(() => {
+    recorder.cancelRecording();
+    setStatus("idle");
+  }, [recorder.cancelRecording]);
 
   return {
     status,
+    setStatus,
+    recorder,
     startListening,
-    startProcessing,
-    startSpeaking,
-    stop,
+    stopListening,
+    reset,
+    cancel,
   };
 }
